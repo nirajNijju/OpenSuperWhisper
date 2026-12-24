@@ -9,6 +9,7 @@ enum RecordingState {
     case decoding
     case busy
     case noMicrophone
+    case rewriteFailed
 }
 
 @MainActor
@@ -26,6 +27,9 @@ class IndicatorViewModel: ObservableObject {
     @Published var state: RecordingState = .idle
     @Published var isBlinking = false
     @Published var isConfirmingCancel = false
+    @Published private(set) var isRewriteRequested = false
+    @Published private(set) var isRewriting = false
+    @Published private(set) var rewriteFailureMessage = ""
     @Published var recorder: AudioRecorder = .shared
     
     var recordingStartedAt: Date?
@@ -44,6 +48,7 @@ class IndicatorViewModel: ObservableObject {
     private let transcriptionQueue: TranscriptionQueue
     private let stopRecordingOperation: () async -> RecordedAudio?
     private let cancelAudioRecordingOperation: () -> Void
+    private let rewriteOperation: (String) async throws -> String
     
     init(
         transcriptionService: TranscriptionService = .shared,
@@ -53,6 +58,9 @@ class IndicatorViewModel: ObservableObject {
         },
         cancelAudioRecording: @escaping () -> Void = {
             AudioRecorder.shared.cancelRecording()
+        },
+        rewrite: @escaping (String) async throws -> String = {
+            try await GeminiRewriter().rewrite($0)
         }
     ) {
         self.recordingStore = recordingStore
@@ -60,6 +68,7 @@ class IndicatorViewModel: ObservableObject {
         self.transcriptionQueue = TranscriptionQueue.shared
         self.stopRecordingOperation = stopRecording
         self.cancelAudioRecordingOperation = cancelAudioRecording
+        self.rewriteOperation = rewrite
         
         recorder.$startFailure
             .compactMap { $0 }
@@ -154,6 +163,12 @@ class IndicatorViewModel: ObservableObject {
         recorder.startRecording(sessionID: id)
     }
     
+    /// Marks the running recording to be rewritten by Gemini before pasting.
+    func requestRewrite() {
+        guard state == .recording || state == .connecting else { return }
+        isRewriteRequested = true
+    }
+    
     func handleCancelRequest() -> Bool {
         guard state == .recording,
               !AppPreferences.shared.escCancelWithoutConfirmation,
@@ -227,6 +242,7 @@ class IndicatorViewModel: ObservableObject {
             }
             let tempURL = audio.url
             var savedRecording: Recording?
+            var rewriteFailure: String?
 
             do {
                 try Task.checkCancellation()
@@ -252,7 +268,7 @@ class IndicatorViewModel: ObservableObject {
                     throw CancellationError()
                 }
 
-                if text.isEmpty {
+                if !Self.containsWords(text) {
                     try? FileManager.default.removeItem(at: tempURL)
                     print("No speech detected, dictation discarded")
                 } else {
@@ -277,8 +293,33 @@ class IndicatorViewModel: ObservableObject {
 
                     try Task.checkCancellation()
                     guard self.decodingSessionID == sessionID else { throw CancellationError() }
-                    insertText(text)
-                    print("Transcription result: \(text)")
+
+                    // The original is already in the history at this point, so
+                    // it survives even if the app quits during the rewrite.
+                    var finalText = text
+                    if self.isRewriteRequested {
+                        self.isRewriting = true
+                        defer { self.isRewriting = false }
+                        do {
+                            finalText = try await self.rewriteOperation(text)
+                        } catch {
+                            // Never lose a dictation because of Gemini: paste
+                            // the original text instead.
+                            rewriteFailure = (error as? GeminiRewriter.Failure)?.message ?? "Gemini failed"
+                        }
+                        try Task.checkCancellation()
+                        guard self.decodingSessionID == sessionID else { throw CancellationError() }
+                    }
+                    insertText(finalText)
+                    print("Transcription result: \(finalText)")
+
+                    if finalText != text {
+                        var rewritten = newRecording
+                        rewritten.transcription = finalText
+                        rewritten.originalTranscription = text
+                        do { try await self.recordingStore.updateRecordingSync(rewritten) }
+                        catch { AppErrorCenter.shared.report("Rewritten text could not be saved", error: error) }
+                    }
                 }
             } catch is CancellationError {
                 if let savedRecording {
@@ -303,16 +344,21 @@ class IndicatorViewModel: ObservableObject {
                 }
             }
 
-            self.finishDecoding(sessionID: sessionID)
+            self.finishDecoding(sessionID: sessionID, rewriteFailure: rewriteFailure)
         }
     }
 
-    private func finishDecoding(sessionID: UUID) {
+    private func finishDecoding(sessionID: UUID, rewriteFailure: String? = nil) {
         guard decodingSessionID == sessionID else { return }
         decodingSessionID = nil
         decodingTask = nil
         RecordingSessionController.shared.finish(recordingSessionID)
         recordingSessionID = nil
+        if let rewriteFailure {
+            rewriteFailureMessage = rewriteFailure
+            showAutoDismissingMessage(.rewriteFailed)
+            return
+        }
         _ = delegate?.didFinishDecoding(from: self)
     }
     
@@ -335,6 +381,11 @@ class IndicatorViewModel: ObservableObject {
         }
         // If both are false, do nothing
 
+    }
+    
+    /// Silence can come back as bare punctuation such as "." or "...".
+    static func containsWords(_ text: String) -> Bool {
+        text.contains { $0.isLetter || $0.isNumber }
     }
     
     static func applyPostProcessing(_ text: String) -> String {
@@ -493,6 +544,12 @@ struct IndicatorWindow: View {
                             .font(.system(size: 13, weight: .semibold))
                             .transition(.opacity)
                     }
+
+                    if viewModel.isRewriteRequested {
+                        Spacer(minLength: 0)
+                        Image(systemName: "sparkles")
+                            .foregroundColor(.purple)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .animation(.easeInOut(duration: 0.2), value: viewModel.isConfirmingCancel)
@@ -503,7 +560,7 @@ struct IndicatorWindow: View {
                         .scaleEffect(0.7)
                         .frame(width: 24)
                     
-                    Text("Transcribing...")
+                    Text(viewModel.isRewriting ? "Rewriting..." : "Transcribing...")
                         .font(.system(size: 13, weight: .semibold))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -529,6 +586,19 @@ struct IndicatorWindow: View {
                     Text("No microphone")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.orange)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            case .rewriteFailed:
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundColor(.orange)
+                        .frame(width: 24)
+
+                    Text(viewModel.rewriteFailureMessage)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.orange)
+                        .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 

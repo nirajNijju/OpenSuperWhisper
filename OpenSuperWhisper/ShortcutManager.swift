@@ -22,6 +22,8 @@ class ShortcutManager {
     private var holdWorkItem: DispatchWorkItem?
     private let holdThreshold: TimeInterval = 0.3
     private var holdMode = false
+    /// True while the current key press is the one that started the recording.
+    private var pressStartedRecording = false
     private var useModifierOnlyHotkey = false
     private var useMouseButtonHotkey = false
 
@@ -130,6 +132,10 @@ class ShortcutManager {
                 self?.handleKeyUp()
             }
 
+            ModifierKeyMonitor.shared.onCompanionDown = { [weak self] in
+                self?.handleRewriteCompanionDown()
+            }
+
             ModifierKeyMonitor.shared.start(modifierKey: modifierKey)
             print("ShortcutManager: Using modifier-only hotkey: \(modifierKey.displayName)")
         } else {
@@ -143,6 +149,7 @@ class ShortcutManager {
     private func handleKeyDown() {
         holdWorkItem?.cancel()
         holdMode = false
+        pressStartedRecording = false
         
         let session = RecordingSessionController.shared
         if session.hasSession {
@@ -153,6 +160,7 @@ class ShortcutManager {
         let vm = IndicatorWindowManager.shared.prepare()
         activeVm = vm
         vm.startRecording()
+        pressStartedRecording = true
         let cursorPosition = FocusUtils.getCurrentCursorPosition()
         Task { @MainActor in
             let anchorPoint = await Self.resolveAnchorPoint(timeoutNanoseconds: 150_000_000)
@@ -164,6 +172,14 @@ class ShortcutManager {
             holdWorkItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + holdThreshold, execute: workItem)
         }
+    }
+
+    /// Only the press that starts a recording can switch it to a rewrite. In
+    /// toggle mode an unrelated shortcut such as Cmd+C pressed while dictating
+    /// must never send the dictation to Gemini.
+    private func handleRewriteCompanionDown() {
+        guard pressStartedRecording, AppPreferences.shared.geminiRewriteEnabled else { return }
+        activeVm?.requestRewrite()
     }
 
     /// Resolves the input anchor without letting a slow focused app delay the

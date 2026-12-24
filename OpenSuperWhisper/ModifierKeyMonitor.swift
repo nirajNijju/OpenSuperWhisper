@@ -108,6 +108,12 @@ enum ModifierKey: String, CaseIterable, Identifiable, Codable {
             return false
         }
     }
+
+    /// The modifier that, held together with this key, asks for a rewrite:
+    /// Command, or Option when the trigger itself is a Command key.
+    private var isCommand: Bool { self == .leftCommand || self == .rightCommand }
+    var rewriteCompanionFlag: CGEventFlags { isCommand ? .maskAlternate : .maskCommand }
+    var rewriteCompanionName: String { isCommand ? "⌥ Option" : "⌘ Command" }
 }
 
 class ModifierKeyMonitor {
@@ -117,9 +123,13 @@ class ModifierKeyMonitor {
     private var runLoopSource: CFRunLoopSource?
     private var selectedModifierKey: ModifierKey = .none
     private var isModifierPressed = false
+    private var isCompanionReported = false
     
     var onKeyDown: (() -> Void)?
     var onKeyUp: (() -> Void)?
+    /// Called once per key press when the rewrite companion is held together
+    /// with the key, whichever of the two went down first.
+    var onCompanionDown: (() -> Void)?
     
     init(modifierKey: ModifierKey = .none) { selectedModifierKey = modifierKey }
     
@@ -196,13 +206,25 @@ class ModifierKeyMonitor {
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
         
-        guard keyCode == selectedModifierKey.keyCode else { return }
+        if keyCode == selectedModifierKey.keyCode {
+            handleSelectedKeyChanged(flags: flags)
+        }
         
+        if isModifierPressed && !isCompanionReported && flags.contains(selectedModifierKey.rewriteCompanionFlag) {
+            isCompanionReported = true
+            DispatchQueue.main.async {
+                self.onCompanionDown?()
+            }
+        }
+    }
+    
+    private func handleSelectedKeyChanged(flags: CGEventFlags) {
         let cgFlag = selectedModifierKey.physicalEventFlag
         let isPressed = flags.contains(cgFlag)
         
         if isPressed && !isModifierPressed {
             isModifierPressed = true
+            isCompanionReported = false
             DispatchQueue.main.async {
                 self.onKeyDown?()
             }

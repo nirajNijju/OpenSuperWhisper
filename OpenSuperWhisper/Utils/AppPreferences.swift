@@ -120,6 +120,16 @@ final class AppPreferences {
     @UserDefault(key: "addSpaceAfterSentence", defaultValue: true)
     var addSpaceAfterSentence: Bool
 
+    // Gemini rewrite settings
+    @UserDefault(key: "geminiRewriteEnabled", defaultValue: false)
+    var geminiRewriteEnabled: Bool
+
+    @UserDefault(key: "geminiShortTextModel", defaultValue: GeminiRewriter.defaultShortTextModel)
+    var geminiShortTextModel: String
+
+    @UserDefault(key: "geminiLongTextModel", defaultValue: GeminiRewriter.defaultLongTextModel)
+    var geminiLongTextModel: String
+
     // Clipboard settings
     @UserDefault(key: "autoCopyToClipboard", defaultValue: false)
     var autoCopyToClipboard: Bool

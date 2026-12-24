@@ -136,6 +136,7 @@ class ContentViewModel: ObservableObject {
         if let index = recordings.firstIndex(where: { $0.id == id }) {
             if let transcription = transcription {
                 recordings[index].transcription = transcription
+                recordings[index].originalTranscription = nil
             }
             recordings[index].progress = progress
             recordings[index].status = status
@@ -768,6 +769,7 @@ struct RecordingRow: View {
     let onRegenerate: () -> Void
     @StateObject private var audioRecorder = AudioRecorder.shared
     @State private var showTranscription = false
+    @State private var showOriginal = false
     @State private var isHovered = false
     @Environment(\.colorScheme) private var colorScheme
 
@@ -986,6 +988,35 @@ struct RecordingRow: View {
                         .buttonStyle(.plain)
                         .help("Copy entire text")
                         .transition(.opacity)
+                    }
+
+                    if let original = recording.originalTranscription, !isPending, isHovered || showOriginal {
+                        Button(action: { showOriginal = true }) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 18))
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Rewritten by Gemini. Show the original text")
+                        .transition(.opacity)
+                        .popover(isPresented: $showOriginal) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Original text")
+                                    .font(.headline)
+                                ScrollView {
+                                    Text(original)
+                                        .textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .frame(maxHeight: 240)
+                                Button("Copy Original") {
+                                    ClipboardUtil.copyToClipboard(original)
+                                    showOriginal = false
+                                }
+                            }
+                            .padding()
+                            .frame(width: 320)
+                        }
                     }
 
                     if (recording.status == .completed || recording.status == .failed) && isHovered {

@@ -18,11 +18,13 @@ struct Recording: Identifiable, Codable, FetchableRecord, PersistableRecord, Equ
     var status: RecordingStatus
     var progress: Float
     var sourceFileURL: String?
+    /// What was dictated, when `transcription` holds Gemini's rewrite of it.
+    var originalTranscription: String? = nil
     
     var isRegeneration: Bool = false
     
     enum CodingKeys: String, CodingKey {
-        case id, timestamp, fileName, transcription, duration, status, progress, sourceFileURL
+        case id, timestamp, fileName, transcription, duration, status, progress, sourceFileURL, originalTranscription
     }
 
     static func == (lhs: Recording, rhs: Recording) -> Bool {
@@ -30,6 +32,7 @@ struct Recording: Identifiable, Codable, FetchableRecord, PersistableRecord, Equ
                lhs.status == rhs.status &&
                lhs.progress == rhs.progress &&
                lhs.transcription == rhs.transcription &&
+               lhs.originalTranscription == rhs.originalTranscription &&
                lhs.isRegeneration == rhs.isRegeneration
     }
 
@@ -69,6 +72,7 @@ struct Recording: Identifiable, Codable, FetchableRecord, PersistableRecord, Equ
         static let status = Column(CodingKeys.status)
         static let progress = Column(CodingKeys.progress)
         static let sourceFileURL = Column(CodingKeys.sourceFileURL)
+        static let originalTranscription = Column(CodingKeys.originalTranscription)
     }
 }
 
@@ -142,6 +146,12 @@ class RecordingStore: ObservableObject {
                 try db.alter(table: Recording.databaseTableName) { t in
                     t.add(column: "sourceFileURL", .text)
                 }
+            }
+        }
+        
+        migrator.registerMigration("v3_add_original_transcription") { db in
+            try db.alter(table: Recording.databaseTableName) { t in
+                t.add(column: "originalTranscription", .text)
             }
         }
         
@@ -273,6 +283,7 @@ class RecordingStore: ObservableObject {
             var updated = recordings[index]
             if let transcription = transcription {
                 updated.transcription = transcription
+                updated.originalTranscription = nil
             }
             updated.progress = progress
             updated.status = status
@@ -310,6 +321,8 @@ class RecordingStore: ObservableObject {
                 .filter(Recording.Columns.id == id)
                 .updateAll(db, [
                     Recording.Columns.transcription.set(to: transcription),
+                    // The new text is a plain transcription, not a rewrite.
+                    Recording.Columns.originalTranscription.set(to: nil),
                     Recording.Columns.progress.set(to: progress),
                     Recording.Columns.status.set(to: status.rawValue)
                 ])
