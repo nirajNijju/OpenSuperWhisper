@@ -50,6 +50,8 @@ To build locally, you'll need:
     gem install xcpretty
     ./run.sh build
 
+To build the Release version and replace the app in `/Applications` with it, keeping history and settings, run `./update_local.sh`. It needs an Apple Development certificate, which Xcode creates for free.
+
 In case of problems, consult `.github/workflows/build.yml` which is our CI workflow
 where the app gets built automatically on GitHub's CI.
 
