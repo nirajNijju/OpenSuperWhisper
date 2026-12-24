@@ -65,6 +65,8 @@ codesign --verify --deep --strict "$BUILT" || fail "signature check"
 
 rm -rf "$STAGED"
 ditto "$BUILT" "$STAGED"
+# Otherwise Spotlight lists the build output as a second app.
+rm -rf "$BUILT"
 
 if pgrep -x OpenSuperWhisper > /dev/null; then
     echo "Closing the running app..."
