@@ -8,7 +8,7 @@ ZIP_PATH="./build/OpenSuperWhisper.zip"
 BUNDLE_ID="ru.starmel.OpenSuperWhisper"                       
 KEYCHAIN_PROFILE="Slava"
 CODE_SIGN_IDENTITY="${1}"
-DEVELOPMENT_TEAM="8LLDD7HWZK"
+DEVELOPMENT_TEAM="WKGGVTX4TW"
 
 rm -rf libwhisper/build
 cmake -G Xcode -B libwhisper/build -S libwhisper
