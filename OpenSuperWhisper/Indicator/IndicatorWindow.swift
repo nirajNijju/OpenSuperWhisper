@@ -512,6 +512,24 @@ struct IndicatorWindow: View {
             : Color.white.opacity(0.24)
     }
     
+    /// Normal dictation stays unobtrusive. Only messages the user has to read
+    /// get a background.
+    private var showsCard: Bool {
+        switch viewModel.state {
+        case .busy, .noMicrophone, .rewriteFailed: return true
+        case .recording: return viewModel.isConfirmingCancel
+        case .idle, .connecting, .decoding: return false
+        }
+    }
+    
+    /// Mid-gray stays faintly visible on both light and dark windows, which
+    /// matters because there is no background behind it.
+    private func quietText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundColor(Color(white: 0.5).opacity(0.6))
+    }
+    
     var body: some View {
 
         let rect = RoundedRectangle(cornerRadius: 24)
@@ -519,51 +537,29 @@ struct IndicatorWindow: View {
         VStack(spacing: 12) {
             switch viewModel.state {
             case .connecting:
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .scaleEffect(0.7)
-                        .frame(width: 24)
-                    
-                    Text("Connecting...")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                quietText("Connecting...")
                 
             case .recording:
                 HStack(spacing: 8) {
                     RecordingIndicator(isBlinking: viewModel.isBlinking)
-                        .frame(width: 24)
                     
                     if viewModel.isConfirmingCancel {
                         Text("Press Esc to cancel")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(.orange)
                             .transition(.opacity)
-                    } else {
-                        Text("Recording...")
-                            .font(.system(size: 13, weight: .semibold))
-                            .transition(.opacity)
                     }
 
                     if viewModel.isRewriteRequested {
-                        Spacer(minLength: 0)
                         Image(systemName: "sparkles")
-                            .foregroundColor(.purple)
+                            .font(.system(size: 11))
+                            .foregroundColor(.purple.opacity(0.8))
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .animation(.easeInOut(duration: 0.2), value: viewModel.isConfirmingCancel)
                 
             case .decoding:
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .scaleEffect(0.7)
-                        .frame(width: 24)
-                    
-                    Text(viewModel.isRewriting ? "Rewriting..." : "Transcribing...")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                quietText(viewModel.isRewriting ? "Rewriting..." : "Transcribing...")
                 
             case .busy:
                 HStack(spacing: 8) {
@@ -609,12 +605,14 @@ struct IndicatorWindow: View {
         .padding(.horizontal, 24)
         .frame(height: Self.cardSize.height)
         .background {
-            rect
-                .fill(backgroundColor)
-                .background {
-                    rect
-                        .fill(Material.thinMaterial)
-                }
+            if showsCard {
+                rect
+                    .fill(backgroundColor)
+                    .background {
+                        rect
+                            .fill(Material.thinMaterial)
+                    }
+            }
         }
         .overlay(alignment: .bottom) {
             if viewModel.isConfirmingCancel {
