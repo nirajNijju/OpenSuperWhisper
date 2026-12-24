@@ -2,6 +2,11 @@
 # Builds the Release app, signs it and replaces the copy in /Applications.
 # History, settings and the Gemini key are kept. If any step before the final
 # swap fails, the installed app is left untouched.
+#
+# Usage:  ./update_local.sh
+#         CODE_SIGN_IDENTITY="<name or hash>" ./update_local.sh
+#
+# See "Updating the installed app" in Readme.md for details and troubleshooting.
 set -euo pipefail
 cd "$(dirname "$0")"
 

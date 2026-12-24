@@ -39,6 +39,57 @@ If you encounter any issues or have questions, please:
 2. Create a new issue with detailed information about your problem
 3. Include system information and logs when reporting bugs
 
+## Gemini rewrite
+
+Hold ⌘ Command together with the single modifier key (for example Right ⌥ Option) while dictating. The text is rewritten by Gemini before it is pasted. If the trigger itself is a ⌘ Command key, hold ⌥ Option instead.
+
+Only the text of these dictations is sent to Google, never the audio. On the free tier Google uses it to improve its products, so do not use this mode for confidential text. If Gemini fails, the original text is pasted. Rewritten entries have a ✨ button in the history that shows the original.
+
+### Change the API key
+
+1. Copy the key, for example with `printf %s "$GEMINI_API_KEY" | pbcopy`.
+2. Open Settings → Shortcuts → Gemini Rewrite and turn on "Rewrite with Gemini".
+3. Paste the key and click Save. It replaces the old key and is stored in the macOS Keychain, not in the code.
+
+"Remove" deletes the saved key. Without a saved key the app uses the `GEMINI_API_KEY` environment variable, which it can only see when it is started from a terminal.
+
+### Change the models
+
+Open Settings → Shortcuts → Gemini Rewrite and type the exact model ID. It applies from the next dictation, no rebuild needed.
+
+| Setting | Default |
+|---|---|
+| Model under 30 words | `gemini-3.1-flash-lite` |
+| Model for longer text | `gemini-3.5-flash-lite` |
+
+- An empty field uses the default. "Model not found" means the ID is wrong or the model was retired.
+- Google shuts down `gemini-3.1-flash-lite` on May 7, 2027. Use `gemini-3.5-flash-lite` instead.
+- The defaults and the 30-word limit are `defaultShortTextModel`, `defaultLongTextModel` and `longTextWordCount` in `OpenSuperWhisper/Utils/GeminiRewriter.swift`. Changing them needs a rebuild.
+
+### Change the prompt
+
+1. Edit `instructions` in `OpenSuperWhisper/Utils/GeminiRewriter.swift`. Keep the rules that say to return only the rewritten text and never to answer the dictation, otherwise Gemini may reply to it.
+2. Run `./update_local.sh`.
+
+## Updating the installed app
+
+After any code change, run this in the project folder:
+
+    ./update_local.sh
+
+It builds the Release version, signs it, backs up the history database, replaces `/Applications/OpenSuperWhisper.app` and restarts the app. History, settings and the Gemini key are kept. If the build or signing fails, the installed app is not touched.
+
+- It needs Xcode, the tools from [Building locally](#building-locally) and an Apple Development certificate (Xcode → Settings → Accounts). To use another certificate: `CODE_SIGN_IDENTITY="<name or hash>" ./update_local.sh`.
+- Do not run it in the middle of a dictation, because it closes the app.
+- The build log is `build/update_local.log`.
+- The backup is `~/Library/Application Support/ru.starmel.OpenSuperWhisper/recordings.backup.sqlite`. It holds the text, not the audio, and only the latest one is kept.
+- If the shortcut stops working after changing the certificate, macOS still has the permissions of the old one. Clear them, then allow the app again in System Settings → Privacy & Security:
+
+      tccutil reset Accessibility ru.starmel.OpenSuperWhisper
+      tccutil reset ListenEvent ru.starmel.OpenSuperWhisper
+
+- Do not run `brew install opensuperwhisper`. It installs the original version without these changes.
+
 ## Building locally
 
 To build locally, you'll need:
@@ -50,7 +101,7 @@ To build locally, you'll need:
     gem install xcpretty
     ./run.sh build
 
-To build the Release version and replace the app in `/Applications` with it, keeping history and settings, run `./update_local.sh`. It needs an Apple Development certificate, which Xcode creates for free.
+To build and update the app in `/Applications`, see [Updating the installed app](#updating-the-installed-app).
 
 In case of problems, consult `.github/workflows/build.yml` which is our CI workflow
 where the app gets built automatically on GitHub's CI.
