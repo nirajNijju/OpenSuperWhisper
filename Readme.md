@@ -2,6 +2,8 @@
 
 OpenSuperWhisper is a macOS application that provides real-time audio transcription using the Whisper model. It offers a seamless way to record and transcribe audio with customizable settings and keyboard shortcuts.
 
+This is a personal version of [Starmel/OpenSuperWhisper](https://github.com/Starmel/OpenSuperWhisper). It adds an optional [Gemini rewrite](#gemini-rewrite) of dictations and a script to [update the installed app](#updating-the-installed-app).
+
 <p align="center">
 <img src="docs/image.png" width="400" /> <img src="docs/image_indicator.png" width="400" />
 </p>
@@ -21,12 +23,9 @@ OpenSuperWhisper is a macOS application that provides real-time audio transcript
 
 ## Installation
 
-```shell
-brew update # Optional
-brew install opensuperwhisper
-```
+Build this version from source: follow [Building locally](#building-locally), then run `./update_local.sh`.
 
-Or from [GitHub releases page](https://github.com/Starmel/OpenSuperWhisper/releases).
+Homebrew (`brew install opensuperwhisper`) and the [original releases page](https://github.com/Starmel/OpenSuperWhisper/releases) install the original app, without the Gemini rewrite.
 
 ## Requirements
 
@@ -41,7 +40,22 @@ If you encounter any issues or have questions, please:
 
 ## Gemini rewrite
 
-Hold ⌘ Command together with the single modifier key (for example Right ⌥ Option) while dictating. The text is rewritten by Gemini before it is pasted. If the trigger itself is a ⌘ Command key, hold ⌥ Option instead.
+Turns a dictation into a clear, polite and professional version before it is pasted. The language and the meaning stay the same.
+
+### Set it up
+
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. Open Settings → Shortcuts and choose a Single Modifier Key as the recording trigger, for example Right ⌥ Option. The rewrite does not work with key combinations or mouse buttons.
+3. In the same tab, under Gemini Rewrite, turn on "Rewrite with Gemini", paste the key and click Save.
+
+### Use it
+
+| To get | Do this |
+|---|---|
+| The normal transcription | Dictate with the trigger key alone |
+| The Gemini rewrite | Press ⌘ Command together with the trigger key when you start the dictation |
+
+If the trigger itself is a ⌘ Command key, use ⌥ Option instead of ⌘ Command.
 
 Only the text of these dictations is sent to Google, never the audio. On the free tier Google uses it to improve its products, so do not use this mode for confidential text. If Gemini fails, the original text is pasted. Rewritten entries have a ✨ button in the history that shows the original.
 
@@ -55,6 +69,8 @@ Only the text of these dictations is sent to Google, never the audio. On the fre
 
 ### Change the models
 
+The model is not fixed: you can enter any Gemini text model that your key can use through the `generateContent` API. The IDs are in [Google's model list](https://ai.google.dev/gemini-api/docs/models).
+
 Open Settings → Shortcuts → Gemini Rewrite and type the exact model ID. It applies from the next dictation, no rebuild needed.
 
 | Setting | Default |
@@ -62,6 +78,7 @@ Open Settings → Shortcuts → Gemini Rewrite and type the exact model ID. It a
 | Model under 30 words | `gemini-3.1-flash-lite` |
 | Model for longer text | `gemini-3.5-flash-lite` |
 
+- Prefer fast models. The app waits 8 to 30 seconds, depending on the text length, and then pastes the original text.
 - An empty field uses the default. "Model not found" means the ID is wrong or the model was retired.
 - Google shuts down `gemini-3.1-flash-lite` on May 7, 2027. Use `gemini-3.5-flash-lite` instead.
 - The defaults and the 30-word limit are `defaultShortTextModel`, `defaultLongTextModel` and `longTextWordCount` in `OpenSuperWhisper/Utils/GeminiRewriter.swift`. Changing them needs a rebuild.
@@ -94,7 +111,7 @@ It builds the Release version, signs it, backs up the history database, replaces
 
 To build locally, you'll need:
 
-    git clone git@github.com:Starmel/OpenSuperWhisper.git
+    git clone git@github.com:nirajNijju/OpenSuperWhisper.git
     cd OpenSuperWhisper
     git submodule update --init --recursive
     brew install cmake libomp rust ruby
